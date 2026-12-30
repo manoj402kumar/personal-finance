@@ -12,6 +12,6 @@ const db = openDatabase(dbPath);
 ensureDemoAccount(db);
 
 const app = createApp(db);
-app.listen(port, () => {
-  console.log(`Personal Finance server running at http://localhost:${port}`);
+app.listen(port, '0.0.0.0', () => {
+  console.log(`Personal Finance server running at http://0.0.0.0:${port}`);
 });
