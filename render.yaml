@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: personal-finance
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: /tmp/personal_finance.db
