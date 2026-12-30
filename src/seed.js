@@ -51,15 +51,18 @@ function buildSampleTransactions() {
       type: 'income',
       amount: entry.inc,
       date: `2026-${entry.m}-01`,
+      time: '09:30',
       category: 'Salary',
       note: 'Monthly family income'
     });
     entry.exp.forEach(([category, amount, note], idx) => {
       const day = String(Math.min(28, 3 + idx * 4)).padStart(2, '0');
+      const hour = String(10 + idx).padStart(2, '0');
       rows.push({
         type: 'expense',
         amount,
         date: `2026-${entry.m}-${day}`,
+        time: `${hour}:15`,
         category,
         note
       });
@@ -85,12 +88,12 @@ export function ensureDemoAccount(db) {
   seedDefaultCategories(db, userId);
 
   const insertTx = db.prepare(
-    'INSERT INTO transactions (user_id, type, amount, date, category, note) VALUES (?, ?, ?, ?, ?, ?)'
+    'INSERT INTO transactions (user_id, type, amount, date, time, category, note) VALUES (?, ?, ?, ?, ?, ?, ?)'
   );
   db.exec('BEGIN');
   try {
     for (const tx of buildSampleTransactions()) {
-      insertTx.run(userId, tx.type, tx.amount, tx.date, tx.category, tx.note);
+      insertTx.run(userId, tx.type, tx.amount, tx.date, tx.time, tx.category, tx.note);
     }
     db.prepare(
       'INSERT INTO monthly_budgets (user_id, month_key, limit_amount) VALUES (?, ?, ?)'

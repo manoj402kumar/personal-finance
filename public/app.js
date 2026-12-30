@@ -57,6 +57,11 @@
     return `${sign}₹${Math.abs(Math.round(amount)).toLocaleString('en-IN')}`;
   }
 
+  function formatDateTimeIST(date, time) {
+    if (!date) return '—';
+    return time ? `${date} · ${time}` : date;
+  }
+
   function escapeHtml(str) {
     const div = document.createElement('div');
     div.textContent = str ?? '';
@@ -442,7 +447,7 @@
     } else {
       tbody.innerHTML = mSummary.items.map((tx) => `
         <tr>
-          <td class="tabular-nums text-muted-custom">${escapeHtml(tx.date)}</td>
+          <td class="tabular-nums text-muted-custom text-nowrap">${escapeHtml(formatDateTimeIST(tx.date, tx.time))}</td>
           <td class="fw-medium">${escapeHtml(tx.note || '—')}</td>
           <td>${escapeHtml(tx.category)}</td>
           <td class="text-end fw-bold tabular-nums ${tx.type === 'income' ? 'text-success' : 'text-navy'}">
@@ -529,7 +534,7 @@
     } else {
       tbody.innerHTML = state.currentList.map((tx) => `
         <tr>
-          <td class="tabular-nums text-muted-custom">${escapeHtml(tx.date)}</td>
+          <td class="tabular-nums text-muted-custom text-nowrap">${escapeHtml(formatDateTimeIST(tx.date, tx.time))}</td>
           <td class="fw-medium">${escapeHtml(tx.note || '—')}</td>
           <td>${escapeHtml(tx.category)}</td>
           <td>
@@ -613,20 +618,29 @@
     errBox.hidden = true;
     errBox.textContent = '';
 
+    const customToggle = document.getElementById('txCustomDateTimeToggle');
+    const customFields = document.getElementById('txCustomDateTimeFields');
+
     if (tx) {
       document.getElementById('transactionModalLabel').textContent = 'Edit transaction';
       document.getElementById('txId').value = String(tx.id);
       document.getElementById('txType').value = tx.type;
       populateModalCategories(tx.type, tx.category);
       document.getElementById('txAmount').value = tx.amount;
-      document.getElementById('txDate').value = tx.date;
       document.getElementById('txNote').value = tx.note || '';
+      customToggle.checked = true;
+      customFields.hidden = false;
+      document.getElementById('txDate').value = tx.date;
+      document.getElementById('txTime').value = tx.time || '';
     } else {
       document.getElementById('transactionModalLabel').textContent = 'Add transaction';
       document.getElementById('txId').value = '';
       document.getElementById('txType').value = 'expense';
       populateModalCategories('expense');
-      document.getElementById('txDate').value = `${state.year}-${padMonth(state.monthIndex)}-15`;
+      customToggle.checked = false;
+      customFields.hidden = true;
+      document.getElementById('txDate').value = '';
+      document.getElementById('txTime').value = '';
     }
 
     if (!txModalInstance && typeof bootstrap !== 'undefined') {
@@ -789,28 +803,49 @@
       populateModalCategories(e.target.value);
     });
 
+    document.getElementById('txCustomDateTimeToggle').addEventListener('change', (e) => {
+      const customFields = document.getElementById('txCustomDateTimeFields');
+      customFields.hidden = !e.target.checked;
+      if (!e.target.checked) {
+        document.getElementById('txDate').value = '';
+        document.getElementById('txTime').value = '';
+      }
+    });
+
     document.getElementById('transactionForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errBox = document.getElementById('txModalError');
       errBox.hidden = true;
 
       const id = document.getElementById('txId').value;
+      const useCustomDateTime = document.getElementById('txCustomDateTimeToggle').checked;
       const payload = {
         type: document.getElementById('txType').value,
         amount: Number(document.getElementById('txAmount').value),
-        date: document.getElementById('txDate').value,
         category: document.getElementById('txCategory').value,
         note: document.getElementById('txNote').value.trim()
       };
+      if (useCustomDateTime) {
+        const customDate = document.getElementById('txDate').value;
+        const customTime = document.getElementById('txTime').value;
+        if (customDate) payload.date = customDate;
+        if (customTime) payload.time = customTime;
+      }
 
       try {
-        if (id) {
-          await api(`/api/transactions/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
-        } else {
-          await api('/api/transactions', { method: 'POST', body: JSON.stringify(payload) });
+        const saved = id
+          ? await api(`/api/transactions/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
+          : await api('/api/transactions', { method: 'POST', body: JSON.stringify(payload) });
+        const savedDate = saved.transaction?.date;
+        if (savedDate) {
+          state.year = Number(savedDate.slice(0, 4));
+          state.monthIndex = Number(savedDate.slice(5, 7)) - 1;
+          const filterMonthEl = document.getElementById('filterMonth');
+          if (filterMonthEl.value !== 'all') {
+            filterMonthEl.value = String(state.monthIndex);
+          }
+          state.page = 1;
         }
-        state.year = Number(payload.date.slice(0, 4));
-        state.monthIndex = Number(payload.date.slice(5, 7)) - 1;
         await loadUserCategoriesAndYears();
         if (txModalInstance) txModalInstance.hide();
         renderCurrentView();

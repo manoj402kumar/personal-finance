@@ -50,10 +50,10 @@ export function createTransactionsRouter(db, requireAuth) {
     const whereSql = conditions.join(' AND ');
     const countRow = db.prepare(`SELECT COUNT(*) AS total FROM transactions WHERE ${whereSql}`).get(...params);
     const rows = db.prepare(
-      `SELECT id, type, amount, date, category, note
+      `SELECT id, type, amount, date, time, category, note
        FROM transactions
        WHERE ${whereSql}
-       ORDER BY date DESC, id DESC
+       ORDER BY date DESC, time DESC, id DESC
        LIMIT ? OFFSET ?`
     ).all(...params, limit, offset);
 
@@ -78,13 +78,13 @@ export function createTransactionsRouter(db, requireAuth) {
       return res.status(400).json({ error: parsed.error });
     }
 
-    const { type, amount, date, category, note } = parsed.value;
+    const { type, amount, date, time, category, note } = parsed.value;
     const result = db.prepare(
-      'INSERT INTO transactions (user_id, type, amount, date, category, note) VALUES (?, ?, ?, ?, ?, ?)'
-    ).run(req.user.id, type, amount, date, category, note);
+      'INSERT INTO transactions (user_id, type, amount, date, time, category, note) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run(req.user.id, type, amount, date, time, category, note);
 
     const created = db.prepare(
-      'SELECT id, type, amount, date, category, note FROM transactions WHERE id = ?'
+      'SELECT id, type, amount, date, time, category, note FROM transactions WHERE id = ?'
     ).get(Number(result.lastInsertRowid));
 
     return res.status(201).json({ transaction: created });
@@ -99,19 +99,19 @@ export function createTransactionsRouter(db, requireAuth) {
       return res.status(400).json({ error: parsed.error });
     }
 
-    const { type, amount, date, category, note } = parsed.value;
+    const { type, amount, date, time, category, note } = parsed.value;
     const result = db.prepare(
       `UPDATE transactions
-       SET type = ?, amount = ?, date = ?, category = ?, note = ?
+       SET type = ?, amount = ?, date = ?, time = ?, category = ?, note = ?
        WHERE id = ? AND user_id = ?`
-    ).run(type, amount, date, category, note, id, req.user.id);
+    ).run(type, amount, date, time, category, note, id, req.user.id);
 
     if (result.changes === 0) {
       return res.status(404).json({ error: 'Transaction not found.' });
     }
 
     const updated = db.prepare(
-      'SELECT id, type, amount, date, category, note FROM transactions WHERE id = ?'
+      'SELECT id, type, amount, date, time, category, note FROM transactions WHERE id = ?'
     ).get(id);
 
     return res.json({ transaction: updated });
@@ -148,10 +148,10 @@ export function createSummaryRouter(db, requireAuth) {
 
     const monthKey = `${year}-${padMonth(monthIndex)}`;
     const items = db.prepare(
-      `SELECT id, type, amount, date, category, note
+      `SELECT id, type, amount, date, time, category, note
        FROM transactions
        WHERE user_id = ? AND substr(date, 1, 7) = ?
-       ORDER BY date DESC, id DESC`
+       ORDER BY date DESC, time DESC, id DESC`
     ).all(req.user.id, monthKey);
 
     let income = 0;

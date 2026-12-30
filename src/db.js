@@ -41,6 +41,7 @@ export function openDatabase(dbPath) {
       type TEXT NOT NULL CHECK (type IN ('expense', 'income')),
       amount INTEGER NOT NULL CHECK (amount > 0),
       date TEXT NOT NULL,
+      time TEXT NOT NULL DEFAULT '00:00',
       category TEXT NOT NULL,
       note TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -58,7 +59,13 @@ export function openDatabase(dbPath) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_transactions_user_date
-      ON transactions (user_id, date DESC, id DESC);
+      ON transactions (user_id, date DESC, time DESC, id DESC);
   `);
+
+  const txColumns = db.prepare('PRAGMA table_info(transactions)').all();
+  if (!txColumns.some((col) => col.name === 'time')) {
+    db.exec("ALTER TABLE transactions ADD COLUMN time TEXT NOT NULL DEFAULT '00:00'");
+  }
+
   return db;
 }

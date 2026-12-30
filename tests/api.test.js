@@ -4,6 +4,7 @@ import http from 'node:http';
 import { openDatabase } from '../src/db.js';
 import { ensureDemoAccount } from '../src/seed.js';
 import { createApp } from '../src/app.js';
+import { getCurrentIST } from '../src/time.js';
 
 function startTestServer() {
   const db = openDatabase(':memory:');
@@ -102,10 +103,28 @@ test('Auth, CRUD, isolation, categories, budgets, and demo dataset', async (t) =
   const tx1 = await request(baseUrl, '/api/transactions', {
     method: 'POST',
     cookie: regA.cookie,
-    body: { type: 'expense', amount: 1500, date: '2026-02-10', category: 'Food', note: '' }
+    body: { type: 'expense', amount: 1500, date: '2026-02-10', time: '14:25', category: 'Food', note: '' }
   });
   assert.equal(tx1.status, 201);
+  assert.equal(tx1.data.transaction.date, '2026-02-10');
+  assert.equal(tx1.data.transaction.time, '14:25');
   const txId = tx1.data.transaction.id;
+
+  // Transaction without date/time defaults automatically to current IST
+  const istExpected = getCurrentIST();
+  const txAutoIst = await request(baseUrl, '/api/transactions', {
+    method: 'POST',
+    cookie: regA.cookie,
+    body: { type: 'expense', amount: 300, category: 'Food' }
+  });
+  assert.equal(txAutoIst.status, 201);
+  assert.match(txAutoIst.data.transaction.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(txAutoIst.data.transaction.time, /^([01]\d|2[0-3]):[0-5]\d$/);
+  assert.equal(txAutoIst.data.transaction.date, istExpected.date);
+  await request(baseUrl, `/api/transactions/${txAutoIst.data.transaction.id}`, {
+    method: 'DELETE',
+    cookie: regA.cookie
+  });
 
   // Update transaction
   const txUpd = await request(baseUrl, `/api/transactions/${txId}`, {
@@ -175,4 +194,11 @@ test('Auth, CRUD, isolation, categories, budgets, and demo dataset', async (t) =
 
   const meAfterLogout = await request(baseUrl, '/api/auth/me', { cookie: regA.cookie });
   assert.equal(meAfterLogout.status, 401);
+});
+
+test('getCurrentIST accurately converts UTC across midnight to IST (UTC+05:30)', () => {
+  const utcEvening = new Date('2026-12-30T19:00:00Z');
+  const ist = getCurrentIST(utcEvening);
+  assert.equal(ist.date, '2026-12-31');
+  assert.equal(ist.time, '00:30');
 });
